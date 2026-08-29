@@ -1,0 +1,9 @@
+.git
+.github
+.cache
+.trackd
+bin
+web/node_modules
+web/*.tsbuildinfo
+internal/web/dist
+*.partial

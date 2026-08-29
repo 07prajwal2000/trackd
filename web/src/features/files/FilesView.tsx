@@ -1,0 +1,38 @@
+import { ActionIcon, Badge, Button, FileButton, Group, Menu, Modal, Paper, SimpleGrid, Stack, Text, TextInput, Textarea, ThemeIcon } from '@mantine/core'
+import { IconDots, IconFile, IconFileCode, IconFileText, IconPlus, IconSearch, IconTrash, IconUpload } from '@tabler/icons-react'
+import { useEffect, useMemo, useState } from 'react'
+import { api } from '../../api/client'
+import type { StoredFile } from '../../api/types'
+import { PanelHeader } from '../../components/PanelHeader'
+import { ResourceState } from '../../components/ResourceState'
+import { useAsyncData } from '../../hooks/useAsyncData'
+
+export function FilesView({ initialFileID, onInitialFileClosed }: { initialFileID?: string; onInitialFileClosed?: () => void }) {
+  const { data: files = [], error, loading, reload } = useAsyncData(api.listFiles)
+  const [editor, setEditor] = useState<StoredFile | 'new' | null>(null); const [actionError, setActionError] = useState<string>(); const [uploading, setUploading] = useState(false); const [query, setQuery] = useState(''); const [openedInitialFileID, setOpenedInitialFileID] = useState<string>()
+  const visibleFiles = useMemo(() => files.filter((file) => `${file.path} ${file.content}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())), [files, query])
+  useEffect(() => { if (!initialFileID || openedInitialFileID === initialFileID) return; const target = files.find((file) => file.id === initialFileID); if (target) { setEditor(target); setOpenedInitialFileID(initialFileID) } }, [files, initialFileID, openedInitialFileID])
+  useEffect(() => { if (!initialFileID) setOpenedInitialFileID(undefined) }, [initialFileID])
+  function closeEditor() { setEditor(null); if (initialFileID) onInitialFileClosed?.() }
+  async function remove(file: StoredFile) { if (!window.confirm(`Delete “${file.path}”? This cannot be undone.`)) return; try { await api.deleteFile(file); await reload() } catch (cause) { setActionError(cause instanceof Error ? cause.message : 'Could not delete file') } }
+  async function upload(file: File | null) { if (!file) return; setUploading(true); setActionError(undefined); try { await api.uploadFile(file); await reload() } catch (cause) { setActionError(cause instanceof Error ? cause.message : 'Could not upload file') } finally { setUploading(false) } }
+  return <><PanelHeader title="Files" description="Your local project library — Markdown, text, and agent-friendly reference files." actionLabel="New file" onAction={() => setEditor('new')} />
+    <Paper withBorder radius="lg" p="md" mb="md"><Group justify="space-between" wrap="wrap"><TextInput value={query} onChange={(event) => setQuery(event.currentTarget.value)} placeholder="Search files…" leftSection={<IconSearch size={16} />} w={{ base: '100%', sm: 300 }} /><Group><Text size="sm" c="dimmed">{files.length} {files.length === 1 ? 'file' : 'files'}</Text><FileButton onChange={(file) => void upload(file)} accept="text/plain,text/markdown,text/csv,application/json,.md,.markdown,.txt,.log,.yaml,.yml,.csv">{(props) => <Button {...props} loading={uploading} leftSection={<IconUpload size={16} />}>Upload</Button>}</FileButton></Group></Group></Paper>
+    {actionError ? <Text c="red" mb="md">{actionError}</Text> : null}
+    <ResourceState loading={loading} error={error} empty={files.length === 0} emptyTitle="Your project library is empty" emptyDescription="Upload a Markdown or text file, or create one directly in trackd."><SimpleGrid cols={{ base: 1, xs: 2, lg: 3 }} spacing="md">{visibleFiles.map((file) => <FileCard key={file.id} file={file} onOpen={() => setEditor(file)} onDelete={() => void remove(file)} />)}</SimpleGrid>{visibleFiles.length === 0 ? <Text c="dimmed" ta="center" py="xl">No files match “{query}”.</Text> : null}</ResourceState>
+    <FileEditor file={editor} onClose={closeEditor} onSaved={async () => { closeEditor(); await reload() }} />
+  </>
+}
+
+function FileCard({ file, onOpen, onDelete }: { file: StoredFile; onOpen: () => void; onDelete: () => void }) {
+  const extension = file.path.includes('.') ? file.path.split('.').pop()?.toUpperCase() : 'TEXT'
+  const isCode = ['JSON', 'YAML', 'YML', 'CSV'].includes(extension ?? '')
+  return <Paper withBorder radius="lg" p="lg" className="file-card" role="button" tabIndex={0} aria-label={`Open ${file.path}`} onClick={onOpen} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen() } }}><Group justify="space-between" align="flex-start"><ThemeIcon className="file-icon" variant="light" color="gray" size={44} radius="md">{isCode ? <IconFileCode size={24} /> : <IconFileText size={24} />}</ThemeIcon><Menu shadow="md" width={164} position="bottom-end"><Menu.Target><ActionIcon aria-label={`Actions for ${file.path}`} variant="subtle" color="gray" onClick={(event) => event.stopPropagation()}><IconDots size={18} /></ActionIcon></Menu.Target><Menu.Dropdown><Menu.Item leftSection={<IconFile size={15} />} onClick={(event) => { event.stopPropagation(); onOpen() }}>Open & edit</Menu.Item><Menu.Divider /><Menu.Item color="red" leftSection={<IconTrash size={15} />} onClick={(event) => { event.stopPropagation(); onDelete() }}>Delete file</Menu.Item></Menu.Dropdown></Menu></Group><Stack gap={7} mt="md"><Text fw={700} lineClamp={1}>{file.path.split('/').pop()}</Text><Text size="xs" c="dimmed" lineClamp={1}>{file.path}</Text><Text size="sm" c="dimmed" lineClamp={3}>{file.content || 'Empty file'}</Text></Stack><Group justify="space-between" mt="auto" pt="lg"><Badge variant="light" color="gray">{extension}</Badge><Text size="xs" c="dimmed">Updated {new Date(file.updatedAt).toLocaleDateString()}</Text></Group></Paper>
+}
+
+function FileEditor({ file, onClose, onSaved }: { file: StoredFile | 'new' | null; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [path, setPath] = useState(''); const [content, setContent] = useState(''); const [mediaType, setMediaType] = useState('text/markdown'); const [error, setError] = useState<string>(); const [saving, setSaving] = useState(false)
+  useEffect(() => { if (file && file !== 'new') { setPath(file.path); setContent(file.content); setMediaType(file.mediaType) } else { setPath(''); setContent(''); setMediaType('text/markdown') }; setError(undefined) }, [file])
+  async function save() { if (!path.trim()) { setError('Give this file a path, such as notes/design.md.'); return }; setSaving(true); setError(undefined); try { if (file === 'new') await api.createFile({ path, content, mediaType }); else if (file) await api.updateFile(file, { path, content, mediaType }); await onSaved() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save file') } finally { setSaving(false) } }
+  return <Modal opened={file !== null} onClose={onClose} title={file === 'new' ? 'Create file' : file ? `Edit ${file.path}` : 'Edit file'} centered size="xl"><Stack><TextInput label="File path" description="Use a project-relative path, such as notes/design.md." placeholder="notes/design.md" value={path} onChange={(event) => setPath(event.currentTarget.value)} autoFocus required /><TextInput label="Media type" value={mediaType} onChange={(event) => setMediaType(event.currentTarget.value)} /><Textarea label="Content" value={content} onChange={(event) => setContent(event.currentTarget.value)} minRows={16} autosize styles={{ input: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', lineHeight: 1.55 } }} />{error ? <Text c="red" size="sm">{error}</Text> : null}<Group justify="flex-end"><Button variant="default" onClick={onClose}>Cancel</Button><Button loading={saving} onClick={() => void save()} leftSection={<IconPlus size={16} />}>{file === 'new' ? 'Create file' : 'Save changes'}</Button></Group></Stack></Modal>
+}

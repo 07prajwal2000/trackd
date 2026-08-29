@@ -1,0 +1,12 @@
+services:
+  trackd:
+    build: .
+    image: trackd:local
+    ports:
+      # Keep the portal and MCP endpoint local to this computer.
+      - "127.0.0.1:9483:9483"
+    volumes:
+      - trackd-data:/data
+
+volumes:
+  trackd-data:

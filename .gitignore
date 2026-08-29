@@ -1,0 +1,17 @@
+# Runtime state
+data/
+.trackd/
+.trackd.env
+
+# Frontend dependencies and generated assets
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo
+internal/web/dist/*
+!internal/web/dist/.gitkeep
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
+.cache/
+.codex/
