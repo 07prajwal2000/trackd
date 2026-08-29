@@ -17,6 +17,17 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/trackd ./cmd/track
 
 # No model or project data is baked into this stage. Both live in /data.
 FROM gcr.io/distroless/static-debian12:nonroot
+ARG VERSION=dev
+ARG REVISION=unknown
+ARG CREATED=unknown
+LABEL org.opencontainers.image.title="trackd" \
+      org.opencontainers.image.description="A private, local-first workspace for issues, notes, files, and AI coding agents." \
+      org.opencontainers.image.source="https://github.com/manua/track-mcp" \
+      org.opencontainers.image.url="https://github.com/manua/track-mcp" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.created="${CREATED}"
 WORKDIR /data
 COPY --from=go-build /out/trackd /usr/local/bin/trackd
 VOLUME ["/data"]

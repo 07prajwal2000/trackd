@@ -86,4 +86,24 @@ Use `--data-dir` when you explicitly want the project database somewhere else. `
 
 ## CI and releases
 
-GitHub Actions runs Go tests, builds the portal, validates the Docker image, and uploads native binaries for Linux x64, Windows x64, and macOS ARM64. Push a tag such as `v0.1.0` to create a GitHub Release containing those binaries.
+GitHub Actions runs Go tests, builds the portal, validates the Docker image, and uploads native binaries for Linux x64, Windows x64, and macOS ARM64. Push a tag such as `v0.1.0` to create a GitHub Release containing those binaries and publish `07prajwal2000/trackd:v0.1.0` plus `07prajwal2000/trackd:latest` to Docker Hub.
+## Installation
+
+### Docker Hub
+
+Every version tag publishes two Docker Hub tags: the exact version and `latest`.
+
+```powershell
+docker pull 07prajwal2000/trackd:latest
+docker run --rm -p 127.0.0.1:9483:9483 -v trackd-data:/data 07prajwal2000/trackd:latest
+```
+
+### GitHub release binaries
+
+A version tag creates a GitHub Release with self-contained binaries—the portal is already embedded, so Node.js is not required to run one.
+
+- **Windows x64:** download `trackd-windows-amd64.exe`, then run it from PowerShell.
+- **Linux x64:** download `trackd-linux-amd64`, run `chmod +x trackd-linux-amd64`, then `./trackd-linux-amd64`.
+- **macOS Apple Silicon:** download `trackd-darwin-arm64`, run `chmod +x trackd-darwin-arm64`, then `./trackd-darwin-arm64`.
+
+Each binary opens the portal at `http://127.0.0.1:9483` and creates `.trackd/` in the directory where it starts. That folder contains the SQLite database and the first-run semantic-search model download.
